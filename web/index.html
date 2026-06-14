@@ -1,0 +1,1386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SimpleC 编译器 | 编译原理课程设计</title>
+    <!-- ECharts for AST Visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        /* ==================== 基础样式重置 ==================== */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* ==================== 页面主体样式 ==================== */
+        body {
+            font-family: 'Segoe UI', 'Fira Code', monospace;
+            background: #D3D3D3;  
+            color: #333;
+            min-height: 100vh;
+        }
+
+        /* ==================== 容器布局 ==================== */
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        /* ==================== 页面头部样式 ==================== */
+        header {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+        header h1 {
+            color: #2b086b;
+            font-size: 28px;
+            font-weight: 600;
+        }
+        header .sub {
+            color: #666;
+            font-size: 14px;
+            margin-top: 6px;
+        }
+
+        /* ==================== 主布局：左右分栏 ==================== */
+        .main-layout {
+            display: flex;
+            gap: 20px;
+            height: calc(100vh - 140px);
+        }
+
+        /* ==================== 面板通用样式 ==================== */
+        .panel {
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 2px 12px rgba(62, 0, 110, 0.483);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .panel-left {
+            flex: 1;
+            min-width: 0;
+        }
+        .panel-right {
+            flex: 1;
+            min-width: 0;
+        }
+
+        /* ==================== 面板标题栏样式 ==================== */
+        .panel-header {
+            background: linear-gradient(135deg, #B19CD9, #aa92d5);
+            color: #fff;
+            padding: 14px 20px;
+            font-weight: 600;
+            font-size: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .panel-header::before {
+            content: '';
+            width: 4px;
+            height: 18px;
+            background: #fff;
+            border-radius: 2px;
+        }
+
+        /* ==================== 代码输入文本域 ==================== */
+        textarea {
+            width: 100%;
+            flex: 1;
+            background: #fafbfc;
+            color: #333;
+            border: none;
+            padding: 16px;
+            font-family: 'Fira Code', monospace;
+            font-size: 14px;
+            resize: none;
+            outline: none;
+            line-height: 1.6;
+        }
+
+        /* ==================== 工具栏样式 ==================== */
+        .toolbar {
+            padding: 14px 20px;
+            background: #f5f7fa;
+            border-top: 1px solid #e8ecf0;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        /* ==================== 程序输入框样式 ==================== */
+        .input-section {
+            border-top: 1px solid #e8ecf0;
+            display: flex;
+            flex-direction: column;
+        }
+        .input-section-header {
+            padding: 8px 16px;
+            background: #f0eef5;
+            font-size: 12px;
+            color: #533191;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .input-section-header::before {
+            content: '⌨';
+            font-size: 14px;
+        }
+        .input-textarea {
+            width: 100%;
+            height: 60px;
+            background: #fafbfc;
+            color: #333;
+            border: none;
+            padding: 8px 16px;
+            font-family: 'Fira Code', monospace;
+            font-size: 13px;
+            resize: vertical;
+            outline: none;
+            line-height: 1.4;
+        }
+
+        /* ==================== 按钮样式 ==================== */
+        button {
+            background: #B19CD9;
+            border: none;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        button:hover {
+            background: #533191;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(83, 49, 145, 0.4);
+        }
+        button:active {
+            transform: translateY(0);
+        }
+        button.secondary {
+            background: #E8D5F2;
+            color: #533191;
+        }
+        button.secondary:hover {
+            background: #D4BDE6;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        /* ==================== Tab 切换栏样式 ==================== */
+        .tabs {
+            display: flex;
+            background: #f5f7fa;
+            border-bottom: 1px solid #e0e6ed;
+        }
+        .tab {
+            padding: 12px 20px;
+            cursor: pointer;
+            font-size: 14px;
+            color: #666;
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+        .tab:hover {
+            color: #B19CD9;
+            background: #E8D5F2;
+        }
+        .tab.active {
+            color: #B19CD9;
+            border-bottom-color: #B19CD9;
+            font-weight: 600;
+            background: #fff;
+        }
+
+        /* ==================== Tab 内容区域 ==================== */
+        .tab-content {
+            display: none;
+            flex: 1;
+            overflow: auto;
+            padding: 16px;
+            font-family: 'Fira Code', monospace;
+            font-size: 13px;
+            line-height: 1.6;
+            min-height: 500px;
+        }
+        .tab-content.active {
+            display: block;
+        }
+
+        /* ==================== 输出框样式 ==================== */
+        .output-box {
+            background: #fafbfc;
+            border: 1px solid #e8ecf0;
+            border-radius: 8px;
+            padding: 16px;
+            min-height: 450px;
+            max-height: 600px;
+            overflow: auto;
+        }
+        .output-placeholder {
+            color: #999;
+            text-align: center;
+            padding: 60px 20px;
+        }
+
+        /* ==================== Token 列表样式 ==================== */
+        .token-list {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .token-item {
+            display: flex;
+            gap: 12px;
+            padding: 6px 10px;
+            background: #fff;
+            border-radius: 4px;
+            border-left: 3px solid #B19CD9;
+        }
+        .token-position {
+            color: #888;
+            min-width: 60px;
+        }
+        .token-type {
+            color: #533191;
+            font-weight: 600;
+            min-width: 150px;
+        }
+        .token-value {
+            color: #333;
+            flex: 1;
+        }
+
+        /* ==================== 语法树样式 ==================== */
+        .tree-node {
+            padding-left: 20px;
+            position: relative;
+            margin: 4px 0;
+        }
+        .tree-node::before {
+            content: '';
+            position: absolute;
+            left: 8px;
+            top: 0;
+            height: 100%;
+            border-left: 1px dashed #cbd5e0;
+        }
+        .tree-node:last-child::before {
+            height: 12px;
+        }
+        .tree-label {
+            color: #533191;
+            font-weight: 500;
+        }
+        .tree-leaf {
+            color: #333;
+        }
+
+        /* ==================== 表格样式（符号表、错误列表） ==================== */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        th {
+            background: #E8D5F2;
+            color: #533191;
+            padding: 10px 12px;
+            text-align: left;
+            font-weight: 600;
+        }
+        td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #e8ecf0;
+            color: #333;
+        }
+        tr:hover td {
+            background: #f5f7fa;
+        }
+
+        /* ==================== 错误信息样式 ==================== */
+        .error-message {
+            color: #e53935;
+            font-weight: 500;
+        }
+
+        /* ==================== 统计信息样式 ==================== */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: 12px;
+        }
+        .stat-item {
+            background: #E8D5F2;
+            padding: 12px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 4px;
+        }
+        .stat-value {
+            font-size: 20px;
+            font-weight: 600;
+            color: #533191;
+        }
+
+        /* ==================== 页脚样式 ==================== */
+        footer {
+            text-align: center;
+            margin-top: 20px;
+            color: #999;
+            font-size: 12px;
+        }
+
+        /* ==================== 加载状态 ==================== */
+        .loading {
+            color: #533191;
+            font-style: italic;
+        }
+
+        /* ==================== WASM 状态指示器 ==================== */
+        .wasm-status {
+            font-size: 12px;
+            padding: 4px 8px;
+            border-radius: 4px;
+            margin-left: auto;
+        }
+        .wasm-status.loading {
+            background: #fff3e0;
+            color: #f57c00;
+        }
+        .wasm-status.ready {
+            background: #e8f5e9;
+            color: #388e3c;
+        }
+        .wasm-status.warning {
+            background: #fff3e0;
+            color: #f57c00;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>SimpleC 编译器</h1>
+        <div class="sub">C语言 · 词法语法语义 · 编译原理课程设计</div>
+    </header>
+
+    <div class="main-layout">
+        <div class="panel panel-left">
+            <div class="panel-header">
+                源代码输入
+                <span id="wasmStatus" class="wasm-status loading">加载中...</span>
+            </div>
+            <textarea id="codeInput" placeholder="请输入 C 代码">int a;
+int b;
+a = 10 + 2 * 3;
+b = a - 5;
+if (b > 10) {
+    write(b);
+} else {
+    write(a);
+}
+while (a > 0) {
+    a = a - 1;
+}</textarea>
+            <div class="input-section">
+                <div class="input-section-header">程序输入 (read 语句的输入，每行一个值)</div>
+                <textarea id="programInput" class="input-textarea" placeholder="请输入相关值"></textarea>
+            </div>
+            <div class="toolbar">
+                <button id="lexerBtn" disabled>词法分析</button>
+                <button id="parserBtn" disabled>语法分析</button>
+                <button id="semanticBtn" disabled>语义分析</button>
+                <button id="compileBtn" disabled>编译执行</button>
+                <button id="clearBtn" class="secondary">清空</button>
+            </div>
+        </div>
+
+        <div class="panel panel-right">
+            <div class="panel-header">分析结果</div>
+            <div class="tabs">
+                <div class="tab active" data-tab="token">Token 序列</div>
+                <div class="tab" data-tab="stats">统计信息</div>
+                <div class="tab" data-tab="tree">语法树</div>
+                <div class="tab" data-tab="astviz">AST可视化</div>
+                <div class="tab" data-tab="symbol">符号表</div>
+                <div class="tab" data-tab="errors">错误列表</div>
+                <div class="tab" data-tab="output">执行输出</div>
+            </div>
+            <div class="tab-content active" id="tab-token">
+                <div class="output-box">
+                    <div class="output-placeholder">点击「词法分析」查看 Token</div>
+                </div>
+            </div>
+            <div class="tab-content" id="tab-stats">
+                <div class="output-box">
+                    <div class="output-placeholder">统计信息将在分析后显示</div>
+                </div>
+            </div>
+            <div class="tab-content" id="tab-tree">
+                <div class="output-box">
+                    <div class="output-placeholder">语法树将在语法分析后显示</div>
+                </div>
+            </div>
+            <div class="tab-content" id="tab-astviz">
+                <div id="astChart" style="width: 100%; height: 550px; background: #f8f9fa; border-radius: 8px;"></div>
+            </div>
+            <div class="tab-content" id="tab-symbol">
+                <div class="output-box">
+                    <div class="output-placeholder">符号表将在分析后显示</div>
+                </div>
+            </div>
+            <div class="tab-content" id="tab-errors">
+                <div class="output-box">
+                    <div class="output-placeholder">错误列表将在分析后显示</div>
+                </div>
+            </div>
+            <div class="tab-content" id="tab-output">
+                <div class="output-box">
+                    <div class="output-placeholder">执行输出将在编译后显示</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer>SimpleC Compiler v1.0 | 编译原理课程设计</footer>
+</div>
+
+<script>
+    let wasmReady = false;
+    let currentResult = {
+        tokens: [],
+        stats: null,
+        tree: null,
+        symbols: [],
+        errors: [],
+        output: ''
+    };
+
+    async function initWASM() {
+        const status = document.getElementById('wasmStatus');
+        try {
+            const response = await fetch('wasm/lexer_web.js');
+            if (!response.ok) {
+                throw new Error('WASM 文件未找到');
+            }
+            
+            const script = document.createElement('script');
+            script.src = 'wasm/lexer_web.js';
+            
+            await new Promise((resolve, reject) => {
+                script.onload = resolve;
+                script.onerror = reject;
+                document.head.appendChild(script);
+            });
+
+            status.textContent = 'WASM 就绪';
+            status.className = 'wasm-status ready';
+            wasmReady = true;
+        } catch (error) {
+            console.warn('WASM 加载失败，使用模拟模式:', error.message);
+            status.textContent = '模拟模式';
+            status.className = 'wasm-status warning';
+            wasmReady = true;
+        }
+        
+        enableButtons();
+    }
+
+    function enableButtons() {
+        document.getElementById('lexerBtn').disabled = false;
+        document.getElementById('parserBtn').disabled = false;
+        document.getElementById('semanticBtn').disabled = false;
+        document.getElementById('compileBtn').disabled = false;
+    }
+
+    /* Helper: call WASM function that returns a JSON string, parse it, and free the C pointer */
+    function wasmCallJson(funcName, freeFuncName, argTypes, args) {
+        if (!wasmReady || typeof Module === 'undefined' || !Module.ccall) {
+            return null;
+        }
+        // Get raw C pointer (return type 'number')
+        const ptr = Module.ccall(funcName, 'number', argTypes, args);
+        if (!ptr) return null;
+        // Read string from WASM memory using ccall with 'string' on the pointer
+        // We need to use Module.UTF8ToString which must be exported
+        let str;
+        if (Module.UTF8ToString) {
+            str = Module.UTF8ToString(ptr);
+        } else {
+            // Fallback: manually read from WASM memory
+            const bytes = [];
+            let i = ptr;
+            while (i < Module.HEAP8.length) {
+                const b = Module.HEAP8[i];
+                if (b === 0) break;
+                bytes.push(b);
+                i++;
+            }
+            str = new TextDecoder().decode(new Uint8Array(bytes));
+        }
+        // Parse JSON
+        const json = JSON.parse(str);
+        // Free the original C allocation using the raw pointer
+        Module.ccall(freeFuncName, null, ['number'], [ptr]);
+        return json;
+    }
+
+    async function analyzeTokens(sourceCode) {
+        if (!wasmReady) {
+            return { tokens: [], stats: null, errors: [{ line: 0, column: 0, code: -1, message: 'WASM 未就绪' }] };
+        }
+        try {
+            const json = wasmCallJson('analyze_tokens', 'free_json_result', ['string'], [sourceCode]);
+            return json || { tokens: [], stats: null, errors: [] };
+        } catch (error) {
+            console.warn('WASM 调用失败:', error);
+            return { tokens: [], stats: null, errors: [{ line: 0, column: 0, code: -1, message: error.message }] };
+        }
+    }
+
+    async function analyzeSyntax(sourceCode) {
+        if (!wasmReady) {
+            return { tree: null, errors: [{ line: 0, column: 0, code: -1, message: 'WASM 未就绪' }] };
+        }
+        try {
+            const json = wasmCallJson('analyze_syntax', 'free_json_result', ['string'], [sourceCode]);
+            return json || { tree: null, errors: [] };
+        } catch (error) {
+            console.warn('WASM 语法分析调用失败:', error);
+            return { tree: null, errors: [{ line: 0, column: 0, code: -1, message: error.message }] };
+        }
+    }
+
+    async function analyzeSemantic(sourceCode) {
+        if (!wasmReady) {
+            return { symbols: [], errors: [{ line: 0, column: 0, code: -1, message: 'WASM 未就绪' }] };
+        }
+        try {
+            const json = wasmCallJson('analyze_semantic', 'free_json_result', ['string'], [sourceCode]);
+            return json || { symbols: [], errors: [] };
+        } catch (error) {
+            console.warn('WASM 语义分析调用失败:', error);
+            return { symbols: [], errors: [{ line: 0, column: 0, code: -1, message: error.message }] };
+        }
+    }
+
+    async function analyzeFull(sourceCode) {
+        if (!wasmReady) {
+            return { tokens: [], tree: null, symbols: [], errors: [{ line: 0, column: 0, code: -1, message: 'WASM 未就绪' }] };
+        }
+        try {
+            const json = wasmCallJson('analyze_full', 'free_json_result', ['string'], [sourceCode]);
+            return json || { tokens: [], tree: null, symbols: [], errors: [] };
+        } catch (error) {
+            console.warn('WASM 完整分析调用失败:', error);
+            return { tokens: [], tree: null, symbols: [], errors: [{ line: 0, column: 0, code: -1, message: error.message }] };
+        }
+    }
+
+    async function executeSource(sourceCode, inputText) {
+        if (!wasmReady) {
+            return { success: false, output: 'WASM 未就绪，无法执行', steps: [], errors: [] };
+        }
+        try {
+            const json = wasmCallJson('execute_source_with_input', 'free_execute_json', ['string', 'string'], [sourceCode, inputText || '']);
+            return json || { success: false, output: '', steps: [], errors: [] };
+        } catch (error) {
+            console.warn('WASM 执行失败:', error);
+            return { success: false, output: `执行失败: ${error.message}`, steps: [], errors: [] };
+        }
+    }
+
+    async function formatSource(sourceCode) {
+        if (!wasmReady) {
+            return { formatted: sourceCode };
+        }
+        try {
+            const json = wasmCallJson('format_source', 'free_format_json', ['string'], [sourceCode]);
+            return json || { formatted: sourceCode };
+        } catch (error) {
+            console.warn('WASM 格式化失败:', error);
+            return { formatted: sourceCode };
+        }
+    }
+
+    function renderTokenList(tokens) {
+        if (!tokens || tokens.length === 0) {
+            return '<div class="output-placeholder">没有识别到任何 Token</div>';
+        }
+        let html = '<div class="token-list">';
+        for (const t of tokens) {
+            html += `<div class="token-item">
+                <span class="token-position">${t.position || `[${t.line}:${t.column}]`}</span>
+                <span class="token-type">${t.type}</span>
+                <span class="token-value">${t.value !== undefined ? t.value : ''}</span>
+            </div>`;
+        }
+        html += '</div>';
+        return html;
+    }
+
+    function renderStats(stats) {
+        if (!stats) {
+            return '<div class="output-placeholder">暂无统计信息</div>';
+        }
+        return `
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <div class="stat-label">Total</div>
+                    <div class="stat-value">${stats.total}</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Keywords</div>
+                    <div class="stat-value">${stats.keywords}</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Identifiers</div>
+                    <div class="stat-value">${stats.identifiers}</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Integers</div>
+                    <div class="stat-value">${stats.integers}</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Floats</div>
+                    <div class="stat-value">${stats.floats}</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Strings</div>
+                    <div class="stat-value">${stats.strings}</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Operators</div>
+                    <div class="stat-value">${stats.operators}</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Separators</div>
+                    <div class="stat-value">${stats.separators}</div>
+                </div>
+            </div>
+        `;
+    }
+
+    function normalizeSymbols(symbolData) {
+        if (!symbolData) return [];
+
+        // 情况 1：后端已经直接返回数组
+        if (Array.isArray(symbolData)) {
+            return symbolData;
+        }
+
+        // 情况 2：传进来的是完整结果对象
+        // 兼容 result.symbols 和 result.symbol_table
+        let table = symbolData.symbols || symbolData.symbol_table || symbolData;
+
+        // 情况 3：table 本身就是数组
+        if (Array.isArray(table)) {
+            return table;
+        }
+
+        // 情况 4：table 是 { scopes: [...] }
+        if (table && Array.isArray(table.scopes)) {
+            const rows = [];
+
+            table.scopes.forEach(scope => {
+                const scopeSymbols = Array.isArray(scope.symbols) ? scope.symbols : [];
+
+                scopeSymbols.forEach(sym => {
+                    rows.push({
+                        name: sym.name || '-',
+                        type: sym.type || '-',
+                        kind: sym.kind || '-',
+                        line: sym.line || '-',
+                        column: sym.column || '-',
+                        initialized: sym.initialized,
+                        implicit: sym.implicit,
+                        scope: sym.scope || sym.scope_level || scope.level || scope.id || 'global',
+                        origin: sym.origin || '-'
+                    });
+                });
+            });
+
+            return rows;
+        }
+
+        return [];
+    }
+
+    function renderSymbolTable(symbolData) {
+        const symbols = normalizeSymbols(symbolData);
+
+        if (!symbols || symbols.length === 0) {
+            return '<div class="output-placeholder">暂无符号表信息</div>';
+        }
+
+        let html = `
+            <table>
+                <tr>
+                    <th>名称</th>
+                    <th>类型</th>
+                    <th>种类</th>
+                    <th>行号</th>
+                    <th>列号</th>
+                    <th>作用域</th>
+                    <th>是否初始化</th>
+                    <th>是否隐式声明</th>
+                    <th>来源</th>
+                </tr>
+        `;
+
+        for (const sym of symbols) {
+            html += `
+                <tr>
+                    <td>${sym.name || '-'}</td>
+                    <td>${sym.type || '-'}</td>
+                    <td>${sym.kind || '-'}</td>
+                    <td>${sym.line || '-'}</td>
+                    <td>${sym.column || '-'}</td>
+                    <td>${sym.scope || 'global'}</td>
+                    <td>${sym.initialized ? '是' : '否'}</td>
+                    <td>${sym.implicit ? '是' : '否'}</td>
+                    <td>${sym.origin || '-'}</td>
+                </tr>
+            `;
+        }
+
+        html += '</table>';
+        return html;
+    }
+
+    function renderErrors(errors) {
+        if (!errors || !Array.isArray(errors) || errors.length === 0) {
+            return '<div class="output-placeholder">没有错误</div>';
+        }
+        let html = '<table><tr><th>行</th><th>列</th><th>代码</th><th>信息</th></tr>';
+        for (const err of errors) {
+            if (err && typeof err === 'object') {
+                html += `<tr>
+                    <td>${err.line || '-'}</td>
+                    <td>${err.column || '-'}</td>
+                    <td class="error-message">${err.code || '-'}</td>
+                    <td>${err.message || '-'}</td>
+                </tr>`;
+            }
+        }
+        html += '</table>';
+        return html;
+    }
+
+    function renderTree(tree) {
+        if (!tree) {
+            return '<div class="output-placeholder">语法树将在语法分析后显示</div>';
+        }
+        return generateTreeHTML(tree);
+    }
+
+    // 将后端 AST JSON 转换为前端期望的格式
+    function convertBackendAST(backendTree) {
+        if (!backendTree) { console.log('[AST] backendTree is null'); return null; }
+        console.log('[AST] backendTree type:', backendTree.type, 'keys:', Object.keys(backendTree).join(','));
+        
+        // 节点类型映射：后端常量 -> 前端可读字符串
+        const typeMap = {
+            'NODE_PROGRAM': 'Program',
+            'NODE_STATEMENT_LIST': 'StatementList',
+            'NODE_DECL_STMT': 'Declaration',
+            'NODE_ASSIGN_STMT': 'Assignment',
+            'NODE_IF_STMT': 'IfStatement',
+            'NODE_WHILE_STMT': 'WhileStatement',
+            'NODE_FOR_STMT': 'ForStatement',
+            'NODE_READ_STMT': 'ReadStatement',
+            'NODE_WRITE_STMT': 'WriteStatement',
+            'NODE_RETURN_STMT': 'ReturnStatement',
+            'NODE_BREAK_STMT': 'BreakStatement',
+            'NODE_CONTINUE_STMT': 'ContinueStatement',
+            'NODE_EXPR_LITERAL': 'Literal',
+            'NODE_EXPR_IDENTIFIER': 'Identifier',
+            'NODE_EXPR_BINARY': 'BinaryExpr',
+            'NODE_EXPR_UNARY': 'UnaryExpr',
+            'NODE_EXPR_CALL': 'CallExpr'
+        };
+
+        function convert(node) {
+            if (!node) return null;
+            
+            const result = {
+                type: typeMap[node.type] || node.type,
+                line: node.line
+            };
+
+            // 处理值
+            if (node.identifier) result.value = node.identifier;
+            else if (node.name) result.value = node.name;
+            else if (node.literal_type) result.value = node.value;
+
+            // 处理子节点 -> 转换为 children 数组
+            const children = [];
+            
+            // 常见的子节点字段
+            const childFields = ['statements', 'head', 'tail', 'initializer', 'expression', 
+                'condition', 'then_branch', 'else_branch', 'body', 'init', 'update',
+                'left', 'right', 'operand', 'array', 'index', 'struct'];
+            
+            for (const field of childFields) {
+                if (node[field]) {
+                    if (Array.isArray(node[field])) {
+                        for (const child of node[field]) {
+                            const converted = convert(child);
+                            if (converted) children.push(converted);
+                        }
+                    } else {
+                        const converted = convert(node[field]);
+                        if (converted) children.push(converted);
+                    }
+                }
+            }
+
+            // 处理 next (兄弟节点) -> 添加为 children
+            if (node.next) {
+                const converted = convert(node.next);
+                if (converted) children.push(converted);
+            }
+
+            if (children.length > 0) {
+                result.children = children;
+            }
+
+            return result;
+        }
+
+        return convert(backendTree);
+    }
+
+    // ECharts AST 可视化相关函数
+    let astChartInstance = null;
+
+    // 将后端 AST 转换为 ECharts 树图数据格式
+    function convertToEChartsTree(node) {
+        if (!node || typeof node !== 'object') return null;
+
+        // 节点类型映射（简写形式）
+        // 同时支持 NODE_XXX 格式和直接类型名格式
+        const typeMap = {
+            'NODE_PROGRAM': 'root',
+            'NODE_STATEMENT_LIST': 'List',
+            'NODE_DECL_STMT': 'Declare',
+            'NODE_ASSIGN_STMT': 'Assign',
+            'NODE_IF_STMT': 'If',
+            'NODE_WHILE_STMT': 'While',
+            'NODE_FOR_STMT': 'For',
+            'NODE_READ_STMT': 'Read',
+            'NODE_WRITE_STMT': 'Write',
+            'NODE_RETURN_STMT': 'Return',
+            'NODE_BREAK_STMT': 'Break',
+            'NODE_CONTINUE_STMT': 'Continue',
+            'NODE_EXPR_LITERAL': 'Literal',
+            'NODE_EXPR_IDENTIFIER': 'Identify',
+            'NODE_EXPR_BINARY': 'Binary',
+            'NODE_EXPR_UNARY': 'Unary',
+            'NODE_EXPR_CALL': 'Call',
+            // 直接类型名格式
+            'Program': 'root',
+            'StatementList': 'List',
+            'DeclStmt': 'Declare',
+            'AssignStmt': 'Assign',
+            'IfStmt': 'If',
+            'WhileStmt': 'While',
+            'ForStmt': 'For',
+            'ReadStmt': 'Read',
+            'WriteStmt': 'Write',
+            'ReturnStmt': 'Return',
+            'BreakStmt': 'Break',
+            'ContinueStmt': 'Continue',
+            'LiteralExpr': 'Literal',
+            'IdentifierExpr': 'Identify',
+            'BinaryExpr': 'Binary',
+            'UnaryExpr': 'Unary',
+            'CallExpr': 'Call'
+        };
+
+        // 全称映射（用于 tooltip 显示）
+        const fullNameMap = {
+            'NODE_PROGRAM': 'Program (程序根节点)',
+            'NODE_STATEMENT_LIST': 'StatementList (语句列表)',
+            'NODE_DECL_STMT': 'DeclStmt (变量声明)',
+            'NODE_ASSIGN_STMT': 'AssignStmt (赋值语句)',
+            'NODE_IF_STMT': 'IfStmt (条件语句)',
+            'NODE_WHILE_STMT': 'WhileStmt (循环语句)',
+            'NODE_FOR_STMT': 'ForStmt (For循环)',
+            'NODE_READ_STMT': 'ReadStmt (读语句)',
+            'NODE_WRITE_STMT': 'WriteStmt (写语句)',
+            'NODE_RETURN_STMT': 'ReturnStmt (返回语句)',
+            'NODE_BREAK_STMT': 'BreakStmt (中断语句)',
+            'NODE_CONTINUE_STMT': 'ContinueStmt (继续语句)',
+            'NODE_EXPR_LITERAL': 'LiteralExpr (字面量表达式)',
+            'NODE_EXPR_IDENTIFIER': 'IdentifierExpr (标识符表达式)',
+            'NODE_EXPR_BINARY': 'BinaryExpr (二元表达式)',
+            'NODE_EXPR_UNARY': 'UnaryExpr (一元表达式)',
+            'NODE_EXPR_CALL': 'CallExpr (函数调用表达式)',
+            // 直接类型名格式
+            'Program': 'Program (程序根节点)',
+            'StatementList': 'StatementList (语句列表)',
+            'DeclStmt': 'DeclStmt (变量声明)',
+            'AssignStmt': 'AssignStmt (赋值语句)',
+            'IfStmt': 'IfStmt (条件语句)',
+            'WhileStmt': 'WhileStmt (循环语句)',
+            'ForStmt': 'ForStmt (For循环)',
+            'ReadStmt': 'ReadStmt (读语句)',
+            'WriteStmt': 'WriteStmt (写语句)',
+            'ReturnStmt': 'ReturnStmt (返回语句)',
+            'BreakStmt': 'BreakStmt (中断语句)',
+            'ContinueStmt': 'ContinueStmt (继续语句)',
+            'LiteralExpr': 'LiteralExpr (字面量表达式)',
+            'IdentifierExpr': 'IdentifierExpr (标识符表达式)',
+            'BinaryExpr': 'BinaryExpr (二元表达式)',
+            'UnaryExpr': 'UnaryExpr (一元表达式)',
+            'CallExpr': 'CallExpr (函数调用表达式)'
+        };
+
+        // 生成节点显示名称（简写）
+        let name = typeMap[node.type] || node.type || 'Node';
+
+        // 添加额外信息
+        if (node.identifier) {
+            name += `: ${node.identifier}`;
+        } else if (node.name) {
+            name += `: ${node.name}`;
+        } else if (node.value !== undefined && typeof node.value !== 'object') {
+            name += `: ${node.value}`;
+        } else if (node.op) {
+            name += ` (${node.op})`;
+        } else if (node.var_type) {
+            name += ` (${node.var_type})`;
+        }
+
+        // 生成 tooltip 内容（全称）
+        let tooltip = fullNameMap[node.type] || node.type || 'Unknown Node';
+        if (node.identifier) {
+            tooltip += `\n变量名: ${node.identifier}`;
+        } else if (node.name) {
+            tooltip += `\n名称: ${node.name}`;
+        } else if (node.value !== undefined && typeof node.value !== 'object') {
+            tooltip += `\n值: ${node.value}`;
+        }
+        if (node.op) {
+            tooltip += `\n操作符: ${node.op}`;
+        }
+        if (node.line) {
+            tooltip += `\n行号: ${node.line}`;
+        }
+
+        const result = { name, tooltip, children: [] };
+
+        // 递归处理子节点
+        const childFields = [
+            'statements', 'head', 'tail', 'initializer', 'expression',
+            'condition', 'then_branch', 'else_branch', 'body',
+            'init', 'update', 'left', 'right', 'operand'
+        ];
+
+        for (const field of childFields) {
+            if (node[field]) {
+                const childNode = convertToEChartsTree(node[field]);
+                if (childNode) result.children.push(childNode);
+            }
+        }
+
+        // 处理 next (兄弟节点)
+        if (node.next) {
+            const nextNode = convertToEChartsTree(node.next);
+            if (nextNode) result.children.push(nextNode);
+        }
+
+        // 如果没有子节点，移除 children 属性
+        if (result.children.length === 0) {
+            delete result.children;
+        }
+
+        return result;
+    }
+
+    // 使用 ECharts 渲染 AST 可视化
+    function renderASTVisualization(astData) {
+        const dom = document.getElementById('astChart');
+        if (!dom) return;
+
+        if (!astChartInstance) {
+            astChartInstance = echarts.init(dom);
+        }
+
+        const treeData = convertToEChartsTree(astData);
+
+        if (!treeData) {
+            astChartInstance.setOption({
+                title: {
+                    text: 'AST 可视化',
+                    subtext: '等待语法分析...',
+                    left: 'center',
+                    top: 'center',
+                    textStyle: { color: '#999', fontSize: 14 }
+                }
+            });
+            return;
+        }
+
+        const option = {
+            tooltip: {
+                trigger: 'item',
+                formatter: function(params) {
+                    // 如果节点有自定义 tooltip，显示它；否则显示名称
+                    return params.data.tooltip || params.name;
+                }
+            },
+            series: [{
+                type: 'tree',
+                data: [treeData],
+                top: '5%',
+                left: '5%',
+                bottom: '5%',
+                right: '5%',
+                symbolSize: 12,
+                orient: 'LR',  // 水平布局，从左到右
+                nodeGap: 30,   // 同层节点间距
+                layerGap: 80,  // 层间距
+                label: {
+                    position: 'bottom',
+                    verticalAlign: 'top',
+                    align: 'center',
+                    fontSize: 11,
+                    color: '#333',
+                    width: 80,
+                    overflow: 'truncate'
+                },
+                leaves: {
+                    label: {
+                        position: 'bottom',
+                        verticalAlign: 'top',
+                        align: 'center',
+                        fontSize: 11
+                    }
+                },
+                expandAndCollapse: true,
+                initialTreeDepth: -1,  // 全部展开
+                lineStyle: {
+                    color: '#533191',
+                    width: 1.5,
+                    curveness: 0.3
+                },
+                itemStyle: {
+                    color: '#533191',
+                    borderColor: '#533191'
+                },
+                emphasis: {
+                    focus: 'descendant'
+                }
+            }]
+        };
+
+        astChartInstance.setOption(option);
+        
+        // 确保容器尺寸稳定后再 resize
+        // 使用 requestAnimationFrame 和更长的延迟确保 DOM 完全渲染
+        function ensureResize() {
+            if (astChartInstance) {
+                const dom = document.getElementById('astChart');
+                if (dom && dom.offsetWidth > 0 && dom.offsetHeight > 0) {
+                    astChartInstance.resize();
+                } else {
+                    // 继续等待
+                    setTimeout(ensureResize, 100);
+                }
+            }
+        }
+        
+        // 使用 requestAnimationFrame 确保在浏览器重绘后执行
+        requestAnimationFrame(function() {
+            setTimeout(ensureResize, 200);
+        });
+        
+        // 窗口大小变化时自动调整
+        window.addEventListener('resize', function() {
+            if (astChartInstance) {
+                astChartInstance.resize();
+            }
+        });
+    }
+
+    function generateTreeHTML(node, depth = 0) {
+        if (!node) return '';
+        let html = `<div class="tree-node" style="padding-left: ${depth * 16}px">`;
+        if (node.type) {
+            html += `<span class="tree-label">${node.type}</span>`;
+            if (node.value) {
+                html += `: <span class="tree-leaf">${node.value}</span>`;
+            }
+        } else if (node.value) {
+            html += `<span class="tree-leaf">${node.value}</span>`;
+        }
+        if (node.children && node.children.length > 0) {
+            for (const child of node.children) {
+                html += generateTreeHTML(child, depth + 1);
+            }
+        }
+        html += '</div>';
+        return html;
+    }
+
+    function bindEvents() {
+        const codeInput = document.getElementById('codeInput');
+        const lexerBtn = document.getElementById('lexerBtn');
+        const parserBtn = document.getElementById('parserBtn');
+        const semanticBtn = document.getElementById('semanticBtn');
+        const compileBtn = document.getElementById('compileBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const tabs = document.querySelectorAll('.tab');
+
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                tabs.forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+            });
+        });
+
+        lexerBtn.addEventListener('click', async () => {
+            const source = codeInput.value.trim();
+            if (!source) {
+                alert('请输入源代码');
+                return;
+            }
+
+            const outputBox = document.querySelector('#tab-token .output-box');
+            outputBox.innerHTML = '<div class="loading">分析中...</div>';
+
+            try {
+                const result = await analyzeTokens(source);
+                currentResult = {
+                    tokens: result.tokens || [],
+                    stats: result.stats || null,
+                    tree: null,
+                    symbols: result.symbols || [],
+                    errors: result.errors || [],
+                    output: ''
+                };
+
+                document.querySelector('#tab-token .output-box').innerHTML = renderTokenList(currentResult.tokens);
+                document.querySelector('#tab-stats .output-box').innerHTML = renderStats(currentResult.stats);
+                document.querySelector('#tab-symbol .output-box').innerHTML = renderSymbolTable(currentResult.symbols);
+                document.querySelector('#tab-errors .output-box').innerHTML = renderErrors(currentResult.errors);
+            } catch (error) {
+                outputBox.innerHTML = `<div class="error-message">分析失败: ${error.message}</div>`;
+            }
+        });
+
+        parserBtn.addEventListener('click', async () => {
+            const source = codeInput.value.trim();
+            if (!source) {
+                alert('请输入源代码');
+                return;
+            }
+
+            const outputBox = document.querySelector('#tab-tree .output-box');
+            outputBox.innerHTML = '<div class="loading">分析中...</div>';
+
+            try {
+                const tokenResult = await analyzeTokens(source);
+                const syntaxResult = await analyzeSyntax(source);
+                
+                currentResult.tokens = tokenResult.tokens || [];
+                currentResult.stats = tokenResult.stats || null;
+                // 转换后端 AST 格式为前端格式
+                currentResult.tree = convertBackendAST(syntaxResult.tree);
+                // 确保 errors 是数组
+                const syntaxErrors = Array.isArray(syntaxResult.errors) ? syntaxResult.errors : [];
+                currentResult.errors = [...(tokenResult.errors || []), ...syntaxErrors];
+
+                document.querySelector('#tab-token .output-box').innerHTML = renderTokenList(currentResult.tokens);
+                document.querySelector('#tab-stats .output-box').innerHTML = renderStats(currentResult.stats);
+                document.querySelector('#tab-tree .output-box').innerHTML = renderTree(currentResult.tree);
+                document.querySelector('#tab-errors .output-box').innerHTML = renderErrors(currentResult.errors);
+                // 渲染 AST 可视化
+                renderASTVisualization(syntaxResult.tree);
+            } catch (error) {
+                outputBox.innerHTML = `<div class="error-message">分析失败: ${error.message}</div>`;
+            }
+        });
+
+        semanticBtn.addEventListener('click', async () => {
+            const source = codeInput.value.trim();
+            if (!source) {
+                alert('请输入源代码');
+                return;
+            }
+
+            const outputBox = document.querySelector('#tab-symbol .output-box');
+            outputBox.innerHTML = '<div class="loading">分析中...</div>';
+
+            try {
+                // 1. 词法分析
+                const tokenResult = await analyzeTokens(source);
+                currentResult.tokens = tokenResult.tokens || [];
+                currentResult.stats = tokenResult.stats || null;
+                document.querySelector('#tab-token .output-box').innerHTML = renderTokenList(currentResult.tokens);
+                document.querySelector('#tab-stats .output-box').innerHTML = renderStats(currentResult.stats);
+
+                // 2. 语法分析（添加这一步以收集语法错误）
+                const syntaxResult = await analyzeSyntax(source);
+                currentResult.tree = convertBackendAST(syntaxResult.tree);
+                document.querySelector('#tab-tree .output-box').innerHTML = renderTree(currentResult.tree);
+                // 渲染 AST 可视化
+                renderASTVisualization(syntaxResult.tree);
+                const syntaxErrors = Array.isArray(syntaxResult.errors) ? syntaxResult.errors : [];
+
+                // 3. 语义分析
+                const semanticResult = await analyzeSemantic(source);
+                
+                // 获取语义错误，兼容 errors 和 semantic_errors 两种字段名
+                const semanticErrors = Array.isArray(semanticResult.errors)
+                    ? semanticResult.errors
+                    : (Array.isArray(semanticResult.semantic_errors) ? semanticResult.semantic_errors : []);
+
+                // 获取符号表，兼容 symbols / symbol_table / scopes 结构
+                const symbols = normalizeSymbols(semanticResult);
+
+                currentResult.symbols = symbols;
+                // 合并所有错误：词法错误 + 语法错误 + 语义错误
+                currentResult.errors = [
+                    ...(tokenResult.errors || []),
+                    ...syntaxErrors,
+                    ...semanticErrors
+                ];
+
+                document.querySelector('#tab-symbol .output-box').innerHTML = renderSymbolTable(currentResult.symbols);
+                document.querySelector('#tab-errors .output-box').innerHTML = renderErrors(currentResult.errors);
+            } catch (error) {
+                // 即使语义分析失败，也显示已获取的错误信息
+                document.querySelector('#tab-errors .output-box').innerHTML = renderErrors([
+                    ...currentResult.errors,
+                    { line: '-', column: '-', code: '-1', message: error.message }
+                ]);
+                outputBox.innerHTML = `<div class="error-message">语义分析失败: ${error.message}</div>`;
+            }
+        });
+
+        compileBtn.addEventListener('click', async () => {
+            const source = codeInput.value.trim();
+            if (!source) {
+                alert('请输入源代码');
+                return;
+            }
+
+            const outputBox = document.querySelector('#tab-output .output-box');
+            outputBox.innerHTML = '<div class="loading">编译执行中...</div>';
+
+            let tokenResult = null, syntaxResult = null, semanticResult = null, execResult = null;
+            let allErrors = [];
+
+            // 1. 词法分析
+            try {
+                tokenResult = await analyzeTokens(source);
+                console.log('[compile] tokenResult:', JSON.stringify(tokenResult).substring(0, 200));
+                allErrors = allErrors.concat(tokenResult.errors || []);
+                document.querySelector('#tab-token .output-box').innerHTML = renderTokenList(tokenResult.tokens || []);
+                document.querySelector('#tab-stats .output-box').innerHTML = renderStats(tokenResult.stats || null);
+            } catch (e) {
+                console.error('[compile] 词法分析异常:', e);
+                allErrors.push({ line: 0, column: 0, code: -1, message: '词法分析失败: ' + e.message });
+            }
+
+            // 2. 语法分析
+            try {
+                syntaxResult = await analyzeSyntax(source);
+                console.log('[compile] syntaxResult tree:', syntaxResult.tree ? 'has tree' : 'null tree');
+                allErrors = allErrors.concat(syntaxResult.errors || []);
+                document.querySelector('#tab-tree .output-box').innerHTML = renderTree(convertBackendAST(syntaxResult.tree));
+                // 渲染 AST 可视化
+                renderASTVisualization(syntaxResult.tree);
+            } catch (e) {
+                console.error('[compile] 语法分析异常:', e);
+                allErrors.push({ line: 0, column: 0, code: -1, message: '语法分析失败: ' + e.message });
+            }
+
+            // 3. 语义分析
+            try {
+                semanticResult = await analyzeSemantic(source);
+                console.log('[compile] semanticResult:', JSON.stringify(semanticResult).substring(0, 200));
+                const semErrors = Array.isArray(semanticResult.errors)
+                    ? semanticResult.errors
+                    : (Array.isArray(semanticResult.semantic_errors) ? semanticResult.semantic_errors : []);
+                allErrors = allErrors.concat(semErrors);
+                const symbols = normalizeSymbols(semanticResult);
+                document.querySelector('#tab-symbol .output-box').innerHTML = renderSymbolTable(symbols);
+            } catch (e) {
+                console.error('[compile] 语义分析异常:', e);
+                allErrors.push({ line: 0, column: 0, code: -1, message: '语义分析失败: ' + e.message });
+            }
+
+            // 4. 执行
+            try {
+                execResult = await executeSource(source, document.getElementById('programInput').value);
+                console.log('[compile] execResult:', JSON.stringify(execResult).substring(0, 200));
+                allErrors = allErrors.concat(execResult.errors || []);
+                document.querySelector('#tab-output .output-box').innerHTML = `<pre>${execResult.output || '无输出'}</pre>`;
+            } catch (e) {
+                console.error('[compile] 执行异常:', e);
+                allErrors.push({ line: 0, column: 0, code: -1, message: '执行失败: ' + e.message });
+                document.querySelector('#tab-output .output-box').innerHTML = `<div class="error-message">执行失败: ${e.message}</div>`;
+            }
+
+            // 更新错误列表
+            document.querySelector('#tab-errors .output-box').innerHTML = renderErrors(allErrors);
+            console.log('[compile] allErrors count:', allErrors.length);
+
+            // 保存结果
+            currentResult = {
+                tokens: tokenResult?.tokens || [],
+                stats: tokenResult?.stats || null,
+                tree: syntaxResult ? convertBackendAST(syntaxResult.tree) : null,
+                symbols: semanticResult ? normalizeSymbols(semanticResult) : [],
+                errors: allErrors,
+                output: execResult?.output || '无输出',
+                steps: execResult?.steps || []
+            };
+        });
+
+        clearBtn.addEventListener('click', () => {
+            codeInput.value = '';
+            currentResult = { tokens: [], stats: null, tree: null, symbols: [], errors: [], output: '' };
+            document.querySelectorAll('.output-box').forEach(box => {
+                box.innerHTML = '<div class="output-placeholder">请先进行分析</div>';
+            });
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        bindEvents();
+        initWASM();
+    });
+</script>
+</body>
+</html>

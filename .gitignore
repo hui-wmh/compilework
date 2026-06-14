@@ -1,0 +1,6 @@
+emsdk/
+*.o
+*.exe
+*.wasm
+*.js
+.DS_Store
